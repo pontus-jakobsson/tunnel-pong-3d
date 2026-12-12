@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bostadsväljare – Kv. Lärkan</title>
+<style>
+:root{
+  --bg:#eef1f4;--panel:#ffffff;--ink:#1c2430;--dim:#5d6b7c;--line:#dde3ea;--accent:#2f5d8a;
+  --free:#3c9d63;--res:#d99a2b;--sold:#b4535d;--radius:12px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:15px}
+#app{display:grid;grid-template-columns:1fr 400px;height:100%}
+#stage{position:relative;min-height:0}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+canvas.drag{cursor:grabbing}
+canvas.hot{cursor:pointer}
+header.top{position:absolute;top:14px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:12px}
+header.top h1{margin:0;font-size:22px;letter-spacing:.01em}
+header.top p{margin:2px 0 0;color:var(--dim);font-size:13px}
+.legend{display:flex;gap:12px;background:rgba(255,255,255,.88);padding:8px 12px;border-radius:999px;font-size:13px;pointer-events:auto;flex-wrap:wrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.d-ledig{background:var(--free)}.d-reserverad{background:var(--res)}.d-såld{background:var(--sold)}
+.hint{position:absolute;left:16px;bottom:14px;font-size:12px;color:var(--dim);background:rgba(255,255,255,.8);padding:6px 10px;border-radius:8px}
+.viewbtns{position:absolute;right:16px;bottom:14px;display:flex;gap:6px}
+.viewbtns button,.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer}
+.viewbtns button:hover,.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+#tip{position:fixed;pointer-events:none;background:#1c2430;color:#fff;font-size:13px;padding:6px 9px;border-radius:7px;transform:translate(12px,12px);display:none;white-space:nowrap;z-index:20}
+aside{position:relative;overflow:hidden;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.filters{padding:16px 18px 10px;border-bottom:1px solid var(--line)}
+.filters h2{margin:0 0 10px;font-size:15px}
+.row{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap;align-items:center}
+.row>label{font-size:12px;color:var(--dim);display:flex;flex-direction:column;gap:4px;flex:1;min-width:90px}
+select,input[type=number]{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);width:100%}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font:inherit;font-size:13px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;color:var(--ink)}
+.chip[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.count{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--dim);padding:8px 18px;border-bottom:1px solid var(--line)}
+.count select{width:auto;font-size:13px;padding:4px 6px}
+#list{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+#list li button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:58px 1fr auto;gap:2px 10px;width:100%;padding:10px 18px;border-bottom:1px solid var(--line);cursor:pointer}
+#list li button:hover,#list li button.hov{background:#f3f6f9}
+#list li button.sel{background:#e7eef6;box-shadow:inset 3px 0 0 var(--accent)}
+#list li button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.nr{font-weight:700;font-size:16px;grid-row:span 2;align-self:center}
+.meta{font-size:13px;color:var(--dim)}
+.price{font-weight:600;text-align:right}
+.stat{font-size:12px;text-align:right;text-transform:capitalize}
+.empty{padding:24px 18px;color:var(--dim)}
+/* detail drawer */
+#detail{position:absolute;inset:0;background:var(--panel);box-shadow:-8px 0 24px rgba(0,0,0,.12);transform:translateX(105%);transition:transform .25s ease,visibility 0s .25s;visibility:hidden;display:flex;flex-direction:column;z-index:10}
+#detail.open{transform:none;visibility:visible;transition:transform .25s ease}
+#detail .hd{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+#detail .hd h2{margin:0;font-size:20px}
+#detail .bd{padding:16px 18px;overflow:auto}
+.close{font:inherit;border:0;background:none;font-size:22px;cursor:pointer;color:var(--dim);line-height:1;padding:4px 8px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;color:#fff;text-transform:capitalize}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.facts div{background:#f5f7fa;border-radius:10px;padding:9px 11px}
+.facts b{display:block;font-size:16px}
+.facts span{font-size:12px;color:var(--dim)}
+.plan{background:#fafbfc;border:1px solid var(--line);border-radius:10px;padding:10px}
+.plan svg{width:100%;height:auto;display:block}
+.plan p{margin:6px 0 0;font-size:12px;color:var(--dim)}
+.actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.disclaimer{font-size:11px;color:var(--dim);margin-top:14px}
+@media (max-width:860px){
+  #app{grid-template-columns:1fr;grid-template-rows:55vh 1fr}
+  aside{border-left:0;border-top:1px solid var(--line);overflow:visible}
+  #detail{position:fixed;top:auto;left:0;right:0;height:78vh;border-radius:16px 16px 0 0;transform:translateY(105%)}
+  .hint{display:none}
+  header.top{flex-direction:column}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="c" aria-label="3D-vy av huset. Klicka på en lägenhet för att se detaljer."></canvas>
+    <header class="top">
+      <div><h1>Kv. Lärkan</h1><p id="sub">Brf Lärkan · inflyttning hösten 2027</p></div>
+      <div class="legend">
+        <span><i class="dot d-ledig"></i>Ledig</span>
+        <span><i class="dot d-reserverad"></i>Reserverad</span>
+        <span><i class="dot d-såld"></i>Såld</span>
+      </div>
+    </header>
+    <div class="hint">Dra för att rotera · scrolla/nyp för att zooma · klicka på en lägenhet</div>
+    <div class="viewbtns">
+      <button data-view="s">Söder</button><button data-view="n">Norr</button><button data-view="r">Återställ</button>
+    </div>
+  </div>
+  <aside>
+    <section id="detail" aria-live="polite"></section>
+    <div class="filters">
+      <h2>Hitta din bostad</h2>
+      <div class="row"><div class="chips" id="rokChips" role="group" aria-label="Antal rum"></div></div>
+      <div class="row">
+        <label>Våning<select id="fFloor"><option value="">Alla våningar</option></select></label>
+        <label>Status<select id="fStatus"><option value="">Alla</option><option value="ledig" selected>Endast lediga</option><option value="ledig,reserverad">Lediga + reserverade</option></select></label>
+      </div>
+      <div class="row">
+        <label>Min yta (m²)<input type="number" id="fArea" min="0" step="5" placeholder="t.ex. 60"></label>
+        <label>Max pris (kr)<input type="number" id="fPrice" min="0" step="250000" placeholder="t.ex. 5000000"></label>
+      </div>
+      <div class="row">
+        <div class="chips"><button class="chip" id="fFav" aria-pressed="false">♥ Mina favoriter</button><button class="chip" id="fBalc" aria-pressed="false">☀ Balkong i söder</button><button class="chip" id="fReset">Rensa filter</button></div>
+      </div>
+    </div>
+    <div class="count"><span id="countTxt"></span>
+      <label>Sortera <select id="sort"><option value="nr">Lägenhetsnr</option><option value="price">Pris, lägst först</option><option value="area">Yta, störst först</option><option value="fee">Avgift, lägst först</option></select></label>
+    </div>
+    <ul id="list"></ul>
+  </aside>
+</div>
+<div id="tip"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+/* ---------- Data (fiktivt projekt) ---------- */
+const FLOORS=7, FH=3.1, BW=24, BD=12, AD=5.3;           // våningar, våningshöjd, husets bredd/djup, lgh-djup
+const TYPES={6:{rok:2,area:58},8:{rok:3,area:74},10:{rok:4,area:92},12:{rok:5,area:118}};
+const LAYOUT=[{front:[6,10,8],back:[8,6,10]},{front:[8,8,8],back:[10,6,8]}];
+const TOP={front:[12,12],back:[12,12]};
+let seed=42;const rnd=()=>((seed=(seed*16807)%2147483647)-1)/2147483646;
+const apts=[];
+for(let f=1;f<=FLOORS;f++){
+  const lay=f===FLOORS?TOP:LAYOUT[f%2];let n=1;
+  for(const side of['front','back']){
+    let x=-BW/2;
+    const ws=side==='front'?lay.front:[...lay.back].reverse();
+    for(const w of ws){
+      const t=TYPES[w],south=side==='front';
+      const area=t.area+Math.round((rnd()-.5)*6);
+      const kvmPris=54000+f*1800+(south?3500:0)+(f===FLOORS?9000:0);
+      const r=rnd(),status=r<.55?'ledig':r<.72?'reserverad':'såld';
+      apts.push({nr:String(10+f)+String(n).padStart(2,'0'),floor:f,rok:t.rok,area,
+        price:Math.round(area*kvmPris/25000)*25000,fee:Math.round(area*61/10)*10,balc:south?'söder':'norr',status,
+        x:x+w/2,z:south?BD/4+.15:-BD/4-.15,w,south});
+      x+=w;n++;
+    }
+  }
+}
+const fmt=n=>n.toLocaleString('sv-SE');
+const kr=n=>fmt(n)+' kr';
+const COLORS={ledig:0x3c9d63,reserverad:0xd99a2b,'såld':0xb4535d};
+const CSSCOL={ledig:'var(--free)',reserverad:'var(--res)','såld':'var(--sold)'};
+
+/* ---------- Favoriter ---------- */
+const FKEY='bostadsvaljare-favoriter';
+let favs=new Set();try{favs=new Set(JSON.parse(localStorage.getItem(FKEY)||'[]'))}catch(e){}
+const saveFavs=()=>{try{localStorage.setItem(FKEY,JSON.stringify([...favs]))}catch(e){}};
+
+/* ---------- 3D ---------- */
+const canvas=document.getElementById('c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled=true;
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0xdfe7ef);
+scene.fog=new THREE.Fog(0xdfe7ef,70,140);
+const cam=new THREE.PerspectiveCamera(40,1,.5,300);
+scene.add(new THREE.HemisphereLight(0xffffff,0x8a9a8a,.75));
+const sun=new THREE.DirectionalLight(0xffffff,.65);sun.position.set(25,40,30);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-35,right:35,top:35,bottom:-35,far:120});scene.add(sun);
+
+const ground=new THREE.Mesh(new THREE.CircleGeometry(60,64),new THREE.MeshLambertMaterial({color:0xc9d6c3}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const yard=new THREE.Mesh(new THREE.PlaneGeometry(BW+10,BD+18),new THREE.MeshLambertMaterial({color:0xd8d4cc}));
+yard.rotation.x=-Math.PI/2;yard.position.y=.02;yard.receiveShadow=true;scene.add(yard);
+// träd
+const trunkM=new THREE.MeshLambertMaterial({color:0x7a5a3c}),leafM=new THREE.MeshLambertMaterial({color:0x6f9a5b});
+for(let i=0;i<14;i++){
+  const a=i/14*Math.PI*2+.2,r=24+rnd()*10,t=new THREE.Group();
+  const tr=new THREE.Mesh(new THREE.CylinderGeometry(.2,.25,1.6),trunkM);tr.position.y=.8;
+  const lf=new THREE.Mesh(new THREE.SphereGeometry(1.4+rnd()*.6,12,10),leafM);lf.position.y=2.6;lf.castShadow=true;
+  t.add(tr,lf);t.position.set(Math.cos(a)*r,0,Math.sin(a)*r*.8);scene.add(t);
+}
+// kompass
+const cv=document.createElement('canvas');cv.width=cv.height=128;const cx=cv.getContext('2d');
+cx.fillStyle='#2f5d8a';cx.font='bold 72px system-ui';cx.textAlign='center';cx.textBaseline='middle';cx.fillText('N',64,64);
+const nSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv)}));
+nSprite.scale.set(3,3,1);nSprite.position.set(0,.5,-BD/2-8);scene.add(nSprite);
+
+// husets stomme
+const house=new THREE.Group();scene.add(house);
+const H=FH*(FLOORS+1);
+const entr=new THREE.Mesh(new THREE.BoxGeometry(BW,FH,BD),new THREE.MeshStandardMaterial({color:0x6f7d8c,roughness:.4,metalness:.3}));
+entr.position.y=FH/2;entr.castShadow=true;house.add(entr);
+const core=new THREE.Mesh(new THREE.BoxGeometry(BW-.2,H-FH,BD-2*AD-.3),new THREE.MeshLambertMaterial({color:0xb9b2a6}));
+core.position.y=FH+(H-FH)/2;house.add(core);
+const slabM=new THREE.MeshLambertMaterial({color:0xf2efe9});
+for(let f=1;f<=FLOORS+1;f++){const s=new THREE.Mesh(new THREE.BoxGeometry(BW+.4,.18,BD+.4),slabM);s.position.y=f*FH;s.castShadow=true;s.receiveShadow=true;house.add(s)}
+
+const meshes=[];const byId={};
+const edgeM=new THREE.LineBasicMaterial({color:0xffffff,transparent:true,opacity:.7});
+const balcM=new THREE.MeshLambertMaterial({color:0xe8e4dc});
+const glassM=new THREE.MeshStandardMaterial({color:0xa9c3d6,roughness:.1,metalness:.5,transparent:true,opacity:.55});
+for(const a of apts){
+  const g=new THREE.Group();
+  const mat=new THREE.MeshStandardMaterial({color:COLORS[a.status],roughness:.7,transparent:true,opacity:1,emissive:0x000000});
+  const box=new THREE.Mesh(new THREE.BoxGeometry(a.w-.12,FH-.24,AD),mat);
+  box.castShadow=true;box.receiveShadow=true;box.userData.apt=a;g.add(box);
+  const ed=new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry),edgeM);g.add(ed);
+  // fönsterband + balkong på fasaden
+  const sgn=a.south?1:-1;
+  const win=new THREE.Mesh(new THREE.PlaneGeometry(a.w*.7,FH*.5),glassM);
+  win.position.set(0,.1,sgn*(AD/2+.01));if(!a.south)win.rotation.y=Math.PI;g.add(win);
+  const bw=Math.min(4,a.w*.5),balc=new THREE.Mesh(new THREE.BoxGeometry(bw,.12,1.5),balcM);
+  balc.position.set(a.w*.18,-FH/2+.18,sgn*(AD/2+.75));balc.castShadow=true;g.add(balc);
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(bw,.9,.05),glassM);rail.position.set(a.w*.18,-FH/2+.7,sgn*(AD/2+1.48));g.add(rail);
+  g.position.set(a.x,a.floor*FH+FH/2,a.z);
+  house.add(g);
+  a.mesh=box;a.group=g;a.mat=mat;a.parts=[ed,win,balc,rail];meshes.push(box);byId[a.nr]=a;
+}
+house.position.y=0;
+
+/* ---------- Kamera (egen orbit) ---------- */
+const target=new THREE.Vector3(0,H/2,0);
+const orbit={theta:.55,phi:1.18,r:62,tTheta:.55,tPhi:1.18,tR:62};
+const VIEWS={s:{theta:0,phi:1.25,r:58},n:{theta:Math.PI,phi:1.25,r:58},r:{theta:.55,phi:1.18,r:62}};
+function updCam(){
+  orbit.theta+=(orbit.tTheta-orbit.theta)*.15;orbit.phi+=(orbit.tPhi-orbit.phi)*.15;orbit.r+=(orbit.tR-orbit.r)*.15;
+  const R=orbit.r*Math.max(1,1.15/cam.aspect);
+  cam.position.set(target.x+R*Math.sin(orbit.phi)*Math.sin(orbit.theta),target.y+R*Math.cos(orbit.phi),target.z+R*Math.sin(orbit.phi)*Math.cos(orbit.theta));
+  cam.lookAt(target);
+}
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const v=VIEWS[b.dataset.view];
+  let d=v.theta-orbit.tTheta;d=Math.atan2(Math.sin(d),Math.cos(d));orbit.tTheta+=d;orbit.tPhi=v.phi;orbit.tR=v.r;});
+function faceApt(a){ // vrid huset mot lägenhetens fasad
+  const want=a.south?0:Math.PI;let d=want-orbit.tTheta;d=Math.atan2(Math.sin(d),Math.cos(d));
+  if(Math.abs(d)>1.1)orbit.tTheta+=d*.85;
+}
+const pointers=new Map();let down=null,pinch=0;
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===1)down={x:e.clientX,y:e.clientY,moved:false};
+  if(pointers.size===2){const[p,q]=[...pointers.values()];pinch=Math.hypot(p.x-q.x,p.y-q.y);}});
+canvas.addEventListener('pointermove',e=>{
+  const prev=pointers.get(e.pointerId);
+  if(!prev){hover(e);return}
+  if(pointers.size===2){pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});const[p,q]=[...pointers.values()];const d=Math.hypot(p.x-q.x,p.y-q.y);
+    if(pinch)orbit.tR=Math.min(110,Math.max(25,orbit.tR*pinch/d));pinch=d;if(down)down.moved=true;return}
+  const dx=e.clientX-prev.x,dy=e.clientY-prev.y;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>5){down.moved=true;canvas.classList.add('drag');tip.style.display='none'}
+  if(down&&down.moved){orbit.tTheta-=dx*.008;orbit.tPhi=Math.min(1.5,Math.max(.35,orbit.tPhi-dy*.006))}
+});
+function endPtr(e){pointers.delete(e.pointerId);canvas.classList.remove('drag');
+  if(e.type==='pointerup'&&down&&!down.moved&&pointers.size===0){const a=pick(e);if(a)select(a.nr,{fromScene:true});}
+  if(pointers.size===0)down=null;pinch=0;}
+canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);
+canvas.addEventListener('pointerleave',()=>{setHover(null)});
+canvas.addEventListener('wheel',e=>{e.preventDefault();orbit.tR=Math.min(110,Math.max(25,orbit.tR*(1+Math.sign(e.deltaY)*.1)))},{passive:false});
+
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+function pick(e){
+  const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+  ray.setFromCamera(ndc,cam);
+  const hit=ray.intersectObjects([entr,core,...meshes.filter(m=>m.userData.apt.match)])[0];
+  return hit&&hit.object.userData.apt||null;
+}
+const tip=document.getElementById('tip');
+let hovered=null,selected=null;
+function hover(e){
+  const a=pick(e);setHover(a?a.nr:null);
+  if(a){tip.style.display='block';tip.style.left=e.clientX+'px';tip.style.top=e.clientY+'px';
+    tip.textContent=`${a.nr} · ${a.rok} rok · ${a.area} m² · ${a.status==='såld'?'Såld':a.status==='reserverad'?'Reserverad':kr(a.price)}`}
+  else tip.style.display='none';
+}
+function setHover(nr){
+  if(hovered===nr)return;hovered=nr;
+  canvas.classList.toggle('hot',!!nr);
+  document.querySelectorAll('#list button').forEach(b=>b.classList.toggle('hov',b.dataset.nr===nr));
+  paint();
+}
+
+/* ---------- Filter ---------- */
+const st={rok:new Set(),floor:'',status:'ledig',area:0,price:0,fav:false,south:false,sort:'nr'};
+const rokChips=document.getElementById('rokChips');
+[2,3,4,5].forEach(n=>{const b=document.createElement('button');b.className='chip';b.textContent=n+' rok';b.setAttribute('aria-pressed','false');
+  b.onclick=()=>{st.rok.has(n)?st.rok.delete(n):st.rok.add(n);b.setAttribute('aria-pressed',st.rok.has(n));apply()};rokChips.appendChild(b)});
+const fFloor=document.getElementById('fFloor');
+for(let f=1;f<=FLOORS;f++)fFloor.add(new Option(`Plan ${f}`+(f===FLOORS?' (takvåning)':''),f));
+const $=id=>document.getElementById(id);
+fFloor.onchange=()=>{st.floor=fFloor.value;apply()};
+$('fStatus').onchange=e=>{st.status=e.target.value;apply()};
+$('fArea').oninput=e=>{st.area=+e.target.value||0;apply()};
+$('fPrice').oninput=e=>{st.price=+e.target.value||0;apply()};
+$('sort').onchange=e=>{st.sort=e.target.value;renderList()};
+const tog=(id,key)=>{$(id).onclick=()=>{st[key]=!st[key];$(id).setAttribute('aria-pressed',st[key]);apply()}};
+tog('fFav','fav');tog('fBalc','south');
+$('fReset').onclick=()=>{Object.assign(st,{rok:new Set(),floor:'',status:'',area:0,price:0,fav:false,south:false});
+  rokChips.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed','false'));
+  fFloor.value='';$('fStatus').value='';$('fArea').value='';$('fPrice').value='';
+  $('fFav').setAttribute('aria-pressed','false');$('fBalc').setAttribute('aria-pressed','false');apply()};
+
+function matches(a){
+  if(st.rok.size&&!st.rok.has(a.rok))return false;
+  if(st.floor&&a.floor!=st.floor)return false;
+  if(st.status&&!st.status.split(',').includes(a.status))return false;
+  if(st.area&&a.area<st.area)return false;
+  if(st.price&&a.price>st.price)return false;
+  if(st.fav&&!favs.has(a.nr))return false;
+  if(st.south&&!a.south)return false;
+  return true;
+}
+function apply(){apts.forEach(a=>a.match=matches(a));renderList();paint();}
+function paint(){
+  for(const a of apts){
+    const on=a.match||a.nr===selected;
+    a.mat.opacity=on?1:.13;a.mat.depthWrite=on;a.mesh.castShadow=on;
+    a.parts.forEach(p=>p.visible=on);
+    a.mat.emissive.setHex(a.nr===selected?0x335577:a.nr===hovered?0x222222:0);
+  }
+}
+function renderList(){
+  const ul=$('list');const rows=apts.filter(a=>a.match);
+  const s=st.sort;rows.sort((a,b)=>s==='price'?a.price-b.price:s==='area'?b.area-a.area:s==='fee'?a.fee-b.fee:a.nr-b.nr);
+  $('countTxt').textContent=`${rows.length} av ${apts.length} bostäder · ${apts.filter(a=>a.status==='ledig').length} lediga totalt`;
+  ul.innerHTML=rows.length?'':'<li class="empty">Inga bostäder matchar filtret. Prova att bredda sökningen.</li>';
+  for(const a of rows){
+    const li=document.createElement('li');
+    li.innerHTML=`<button data-nr="${a.nr}" class="${a.nr===selected?'sel':''}">
+      <span class="nr">${a.nr}</span>
+      <span>${a.rok} rok · ${a.area} m²${favs.has(a.nr)?' <span aria-label="favorit">♥</span>':''}</span>
+      <span class="price">${a.status==='såld'?'—':kr(a.price)}</span>
+      <span class="meta">Plan ${a.floor} · balkong mot ${a.balc} · ${kr(a.fee)}/mån</span>
+      <span class="stat" style="color:${CSSCOL[a.status]}">${a.status}</span></button>`;
+    const b=li.firstElementChild;
+    b.onclick=()=>select(a.nr);b.onmouseenter=()=>setHover(a.nr);b.onmouseleave=()=>setHover(null);
+    ul.appendChild(li);
+  }
+}
+
+/* ---------- Detaljvy ---------- */
+const detail=$('detail');
+function select(nr,{fromScene}={}){
+  selected=nr;const a=byId[nr];
+  document.querySelectorAll('#list button').forEach(b=>b.classList.toggle('sel',b.dataset.nr===nr));
+  if(fromScene){const el=document.querySelector(`#list button[data-nr="${nr}"]`);el&&el.scrollIntoView({block:'nearest',behavior:'smooth'})}
+  else faceApt(a);
+  const fav=favs.has(nr);
+  detail.innerHTML=`<div class="hd"><div><h2>Lägenhet ${a.nr}</h2>
+      <span class="badge" style="background:${CSSCOL[a.status]}">${a.status}</span></div>
+      <button class="close" aria-label="Stäng">×</button></div>
+    <div class="bd">
+      <div class="facts">
+        <div><b>${a.rok} rum och kök</b><span>Typ</span></div>
+        <div><b>${a.area} m²</b><span>Boarea</span></div>
+        <div><b>${a.status==='såld'?'Såld':kr(a.price)}</b><span>Insats</span></div>
+        <div><b>${kr(a.fee)}/mån</b><span>Månadsavgift</span></div>
+        <div><b>Plan ${a.floor}${a.floor===FLOORS?' · takvåning':''}</b><span>Våning</span></div>
+        <div><b>Mot ${a.balc}</b><span>Balkong</span></div>
+      </div>
+      <div class="plan">${planSVG(a)}<p>Planskiss, ej skalenlig. Möblering och detaljer kan avvika.</p></div>
+      <div class="actions">
+        <button class="btn primary" id="favBtn" aria-pressed="${fav}">${fav?'♥ Sparad som favorit':'♡ Spara som favorit'}</button>
+        <button class="btn" id="prevBtn">← Föregående</button><button class="btn" id="nextBtn">Nästa →</button>
+      </div>
+      <p class="disclaimer">Kv. Lärkan är ett fiktivt exempelprojekt. Priser, avgifter och status är påhittade.</p>
+    </div>`;
+  detail.classList.add('open');
+  detail.querySelector('.close').onclick=closeDetail;
+  $('favBtn').onclick=()=>{favs.has(nr)?favs.delete(nr):favs.add(nr);saveFavs();apply();select(nr,{fromScene:true})};
+  const vis=apts.filter(x=>x.match||x.nr===nr).sort((x,y)=>x.nr-y.nr),i=vis.findIndex(x=>x.nr===nr);
+  $('prevBtn').disabled=i<=0;$('nextBtn').disabled=i>=vis.length-1;
+  $('prevBtn').onclick=()=>select(vis[i-1].nr);$('nextBtn').onclick=()=>select(vis[i+1].nr);
+  paint();
+}
+function closeDetail(){detail.classList.remove('open');selected=null;
+  document.querySelectorAll('#list button.sel').forEach(b=>b.classList.remove('sel'));paint();}
+addEventListener('keydown',e=>{if(e.key==='Escape'&&selected)closeDetail()});
+
+function planSVG(a){
+  // enkel schematisk planlösning: fasad (fönster + balkong) nedtill
+  const S=26,W=a.w*S*.95,D=AD*S*1.25,pad=14,bh=30,beds=a.rok-1;
+  const r=(x,y,w,h,label,fill='#fff')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="#3a4656" stroke-width="2"/>`+
+    (label?`<text x="${x+w/2}" y="${y+h/2}" font-size="${Math.max(8,Math.min(12,w/(label.length*.62)))}" text-anchor="middle" dominant-baseline="middle" fill="#3a4656">${label}</text>`:'');
+  let s='';const x0=pad,y0=pad,liv=W*(beds>2?.38:.45),bathW=Math.min(70,W*.22),backD=D*.34;
+  s+=r(x0,y0,W,D,'');
+  s+=r(x0,y0+backD,liv,D-backD,liv>110?'Vardagsrum / kök':'Vardagsrum','#f4efe6');
+  s+=r(x0,y0,liv-bathW,backD,'Hall','#fbfbfb');
+  s+=r(x0+liv-bathW,y0,bathW,backD,'Bad','#e6eef4');
+  const bw=(W-liv)/beds;
+  for(let i=0;i<beds;i++){
+    s+=r(x0+liv+i*bw,y0+backD*(i===beds-1&&beds>1?0:.55),bw,D-backD*(i===beds-1&&beds>1?0:.55),'Sovrum');
+  }
+  if(beds>1)s+=r(x0+liv,y0,(beds-1)*bw,backD*.55,'Klk','#fbfbfb');
+  // fönster
+  for(let i=0;i<4;i++)s+=`<line x1="${x0+W*(.08+i*.24)}" y1="${y0+D}" x2="${x0+W*(.08+i*.24)+W*.14}" y2="${y0+D}" stroke="#7fb0d6" stroke-width="5"/>`;
+  s+=`<rect x="${x0+W*.08}" y="${y0+D+4}" width="${Math.min(W*.5,4*S)}" height="${bh}" fill="none" stroke="#8a96a5" stroke-dasharray="4 3"/>
+      <text x="${x0+W*.08+6}" y="${y0+D+4+bh/2}" font-size="11" dominant-baseline="middle" fill="#5d6b7c">Balkong · ${a.balc}</text>`;
+  return `<svg viewBox="0 0 ${W+2*pad} ${D+2*pad+bh}" role="img" aria-label="Planskiss för lägenhet ${a.nr}">${s}</svg>`;
+}
+
+/* ---------- Loop ---------- */
+function resize(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);cam.aspect=r.width/r.height;cam.updateProjectionMatrix();}
+addEventListener('resize',resize);
+function loop(){updCam();renderer.render(scene,cam);requestAnimationFrame(loop)}
+$('sub').textContent=`Brf Lärkan · ${apts.length} bostäder · inflyttning hösten 2027 (fiktivt exempel)`;
+resize();apply();loop();
+</script>
+</body>
+</html>
