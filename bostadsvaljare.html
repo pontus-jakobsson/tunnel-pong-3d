@@ -53,6 +53,15 @@ button{font:inherit}
 #attr{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;font-size:10px;color:#3a4656;background:rgba(255,255,255,.7);padding:1px 6px;border-radius:4px;white-space:nowrap}
 #attr a{color:inherit}
 #views .wide{grid-column:span 3}
+#fpbar{position:absolute;top:14px;left:50%;transform:translateX(-50%);padding:10px 12px;display:none;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;max-width:calc(100% - 290px);z-index:5}
+#fpbar b{font-size:15px;white-space:nowrap}
+#fpbar .seg{display:flex;gap:4px}
+#fpbar .hint2{font-size:12px;color:var(--dim);width:100%;text-align:center;margin-top:-2px}
+body.fp #fpbar{display:flex}
+body.fp #views,body.fp #proj{display:none}
+body.fp canvas{cursor:grab}
+.vp{display:flex;gap:8px;margin:0 0 14px}
+.vp .btn{flex:1;padding:10px 8px;font-weight:600}
 #tip{position:fixed;pointer-events:none;background:#1c2430;color:#fff;font-size:13px;padding:6px 9px;border-radius:7px;transform:translate(12px,12px);display:none;white-space:nowrap;z-index:20}
 /* sidopanel */
 aside{position:relative;overflow:hidden;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
@@ -112,6 +121,7 @@ select,input[type=number]{font:inherit;font-size:14px;padding:6px 8px;border:1px
   #compass{width:92px;padding:6px}#compass svg{width:70px;height:70px}
   #sunbox{left:8px;right:8px;bottom:8px;width:auto;max-width:none;padding:8px 10px}
   #clock{font-size:20px}
+  #fpbar{top:8px;left:8px;right:108px;transform:none;max-width:none;padding:8px;gap:6px}#fpbar b{font-size:13px}#fpbar .hint2{display:none}
   #views{left:8px;right:8px;bottom:120px;padding:5px}#views .t,#views [data-step]{display:none}
   #views .g{display:flex;gap:4px}#views .g button{flex:1;padding:5px 0}
   #views [data-az="225"]{order:1}#views [data-az="180"]{order:2}#views [data-az="135"]{order:3}#views [data-az="45"]{order:4}#views [data-az="0"]{order:5}#views [data-az="315"]{order:6}#views [data-top]{order:7}#views #ctxBtn{order:8;flex:1.6}
@@ -155,6 +165,12 @@ select,input[type=number]{font:inherit;font-size:14px;padding:6px 8px;border:1px
         <button data-az="225" title="Vy från sydväst">SV</button><button data-az="0" title="Vy från norr">N</button><button data-az="135" title="Vy från sydost">SO</button>
         <button class="wide on" id="ctxBtn" aria-pressed="true" title="Visa/dölj omgivande byggnader">Omgivning</button>
       </div>
+    </div>
+    <div id="fpbar" class="card" role="toolbar" aria-label="Utsikt">
+      <b id="fpTitle"></b>
+      <div class="seg"><button class="ib" id="fpBalc" aria-pressed="false">Balkong</button><button class="ib" id="fpLiv" aria-pressed="false">Vardagsrum</button></div>
+      <button class="ib" id="fpExit">✕ Tillbaka till 3D-vyn</button>
+      <div class="hint2">Dra för att titta runt · scrolla/nyp för att zooma · ändra tid på dygnet nere till vänster</div>
     </div>
     <div id="labels" aria-hidden="true"></div>
     <div id="attr">Kartdata © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-bidragsgivare, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a></div>
@@ -394,12 +410,12 @@ const labelBox=$('labels');
 const LABELS=GEO.labels.map(([t,x,y])=>{const el=document.createElement('span');el.textContent=t;labelBox.appendChild(el);return{el,p:new THREE.Vector3(x,2,-y)}});
 const _v=new THREE.Vector3();
 function updLabels(){
-  const w=canvas.clientWidth,h=canvas.clientHeight,show=ctx.visible;
+  const w=canvas.clientWidth,h=canvas.clientHeight,show=ctx.visible,maxD=fp.active?320:900;
   for(const L of LABELS){
     _v.copy(L.p).project(cam);const d=cam.position.distanceTo(L.p);
-    const vis=show&&_v.z<1&&Math.abs(_v.x)<1.05&&Math.abs(_v.y)<1.05&&d<900;
+    const vis=show&&_v.z<1&&Math.abs(_v.x)<1.05&&Math.abs(_v.y)<1.05&&d<maxD;
     L.el.style.display=vis?'':'none';
-    if(vis){L.el.style.left=((_v.x+1)/2*w)+'px';L.el.style.top=((1-_v.y)/2*h)+'px';L.el.style.opacity=Math.min(1,(900-d)/200);L.el.classList.toggle('night',nightF>.5)}
+    if(vis){L.el.style.left=((_v.x+1)/2*w)+'px';L.el.style.top=((1-_v.y)/2*h)+'px';L.el.style.opacity=Math.min(1,(maxD-d)/120);L.el.classList.toggle('night',nightF>.5)}
   }
 }
 $('ctxBtn').onclick=()=>{ctx.visible=!ctx.visible;$('ctxBtn').setAttribute('aria-pressed',ctx.visible)};
@@ -423,6 +439,7 @@ const balcM=new THREE.MeshLambertMaterial({color:0xe8e4dc});
 const glassMs=[0,1].map(()=>new THREE.MeshStandardMaterial({color:0xa9c3d6,roughness:.1,metalness:.5,transparent:true,opacity:.6,emissive:0xffc977,emissiveIntensity:0}));
 const railM=new THREE.MeshStandardMaterial({color:0xa9c3d6,roughness:.1,metalness:.4,transparent:true,opacity:.45});
 const FACADE_COL=0xe6dfd2;
+const frameCapM=new THREE.MeshLambertMaterial({color:0x4a5059});
 for(const a of apts){
   const g=new THREE.Group();
   const mat=new THREE.MeshStandardMaterial({color:COLORS[a.status],roughness:.75,transparent:true,opacity:1});
@@ -432,16 +449,17 @@ for(const a of apts){
   const sgn=a.front?1:-1,gm=glassMs[rnd()<.65?0:1];
   const win=new THREE.Mesh(new THREE.PlaneGeometry(a.w*.7,FH*.5),gm);
   win.position.set(0,.1,sgn*(AD/2+.01));if(!a.front)win.rotation.y=Math.PI;g.add(win);
-  const parts=[ed,win];
+  const parts=[ed,win];ed.userData.ext=win.userData.ext=true;
   if(a.corner){ // fönster på gaveln
     const ex=a.dirs.includes(FACADE.west)&&a.x<0?-1:1;
     const gw=new THREE.Mesh(new THREE.PlaneGeometry(AD*.55,FH*.5),gm);
-    gw.position.set(ex*((a.w-.12)/2+.01),.1,0);gw.rotation.y=ex*Math.PI/2;g.add(gw);parts.push(gw);
+    gw.position.set(ex*((a.w-.12)/2+.01),.1,0);gw.rotation.y=ex*Math.PI/2;g.add(gw);parts.push(gw);gw.userData.ext=true;
   }
   const bw=Math.min(4,a.w*.5),balc=new THREE.Mesh(new THREE.BoxGeometry(bw,.12,1.5),balcM);
   balc.position.set(a.w*.18,-FH/2+.18,sgn*(AD/2+.75));balc.castShadow=true;balc.receiveShadow=true;g.add(balc);
   const rail=new THREE.Mesh(new THREE.BoxGeometry(bw,.9,.05),railM);rail.position.set(a.w*.18,-FH/2+.7,sgn*(AD/2+1.48));g.add(rail);
-  parts.push(balc,rail);
+  const cap=new THREE.Mesh(new THREE.BoxGeometry(bw,.05,.08),frameCapM);cap.position.set(a.w*.18,-FH/2+1.17,sgn*(AD/2+1.48));g.add(cap);
+  parts.push(balc,rail,cap);
   g.position.set(a.x,a.floor*FH+FH/2,a.z);house.add(g);
   Object.assign(a,{mesh:box,mat,parts});meshes.push(box);byId[a.nr]=a;
 }
@@ -458,7 +476,7 @@ function applySun(){
   const sky=SKY.night.clone().lerp(SKY.day,dayF).lerp(SKY.dusk,warm*.55);
   scene.background.copy(sky);scene.fog.color.copy(sky);
   const dir=worldDir(s.az,Math.max(s.el,-10));
-  sun.position.copy(dir).multiplyScalar(450);
+  sun.position.copy(dir).multiplyScalar(450).add(sun.target.position);
   sun.intensity=.78*smooth(-1,12,s.el);sun.visible=s.el>-1;
   sun.color.setHex(0xffffff).lerp(C(0xffa463),warm*.8);
   hemi.intensity=.14+.44*dayF;
@@ -468,6 +486,7 @@ function applySun(){
   stars.material.opacity=smooth(.55,1,nightF);
   glassMs[0].emissiveIntensity=nightF*1.1;glassMs[1].emissiveIntensity=nightF*.15;
   entrM.emissive.setHex(0xffc977);entrM.emissiveIntensity=nightF*.35;
+  roomLight.intensity=fp.active&&fp.kind==='liv'?.15+nightF*1.1:fp.active?nightF*.6:0;
   $('clock').textContent=hhmm(minutes/60);
   $('sunInfo').innerHTML=s.el>0?`Sol ${Math.round(s.el)}° i ${dirName(s.az)} · ${riseSet()}`:`Solen är nere · ${riseSet()}`;
   $('sunDir').textContent=s.el>0?`Solen står i ${dirName(s.az)}`:'Natt';
@@ -494,20 +513,98 @@ function faceApt(a){ // vrid så att lägenhetens fasad syns
   const ca=camAz(orbit.tTheta);if(Math.cos((ca-a.balcAz)*D2R)<.35)goAz(a.balcAz+(a.x<0?-35:35),1.25,70);
 }
 const rose=$('rose');
-function updCam(){
+const _f=new THREE.Vector3(),_r=new THREE.Vector3(),_look=new THREE.Vector3();
+function updCam(dt=.016){
+  if(fp.active)fpCam(dt);else orbitCam();
+  // kompassrosens vridning: var norr hamnar på skärmen (utifrån kamerans blickriktning)
+  cam.getWorldDirection(_f);_f.y=0;
+  if(_f.lengthSq()<1e-6)_f.set(-Math.sin(orbit.theta),0,-Math.cos(orbit.theta));
+  _f.normalize();_r.set(-_f.z,0,_f.x);
+  const n=worldDir(0),ang=Math.atan2(n.dot(_r),n.dot(_f))/D2R;
+  rose.setAttribute('transform',`rotate(${ang.toFixed(1)} 50 50)`);
+  const lookAz=norm(Math.atan2(_f.x,-_f.z)/D2R);
+  $('viewName').textContent=fp.active?`Utsikt mot ${dirName(lookAz)}`:orbit.phi<.4?'Vy ovanifrån':`Vy från ${DIRS[dirIdx(camAz(orbit.theta))]}`;
+}
+function orbitCam(){
   orbit.theta+=(orbit.tTheta-orbit.theta)*.12;orbit.phi+=(orbit.tPhi-orbit.phi)*.12;orbit.r+=(orbit.tR-orbit.r)*.12;
   const R=orbit.r*Math.max(1,1.15/cam.aspect),sp=Math.max(.0001,Math.sin(orbit.phi));
   cam.position.set(target.x+R*sp*Math.sin(orbit.theta),target.y+R*Math.cos(orbit.phi),target.z+R*sp*Math.cos(orbit.theta));
   // vid vy ovanifrån: håll "upp" mot betraktarens riktning
   cam.up.set(0,1,0);cam.lookAt(target);
-  // kompassrosens vridning: var norr hamnar på skärmen
-  const n=worldDir(0),f=new THREE.Vector3(-Math.sin(orbit.theta),0,-Math.cos(orbit.theta)),r=new THREE.Vector3(Math.cos(orbit.theta),0,-Math.sin(orbit.theta));
-  const ang=Math.atan2(n.dot(r),n.dot(f))/D2R;
-  rose.setAttribute('transform',`rotate(${ang.toFixed(1)} 50 50)`);
-  const az=camAz(orbit.theta),vi=dirIdx(az);
-  $('viewName').textContent=orbit.phi<.4?'Vy ovanifrån':`Vy från ${DIRS[vi]}`;
   document.querySelectorAll('#views [data-az]').forEach(b=>b.classList.toggle('on',orbit.tPhi>=.4&&Math.abs(Math.cos((+b.dataset.az-camAz(orbit.tTheta))*D2R)-1)<.01));
   $('views').querySelector('[data-top]').classList.toggle('on',orbit.tPhi<.4);
+}
+
+/* ================= Utsikt: balkong & vardagsrum ================= */
+const fp={active:false,a:null,kind:null,yaw:0,pitch:0,tYaw:0,tPitch:0,fov:68,t:1,pos:new THREE.Vector3(),from:new THREE.Vector3(),fromLook:new THREE.Vector3()};
+const roomLight=new THREE.PointLight(0xffd6a0,0,14,1.6);scene.add(roomLight);
+const wallM=new THREE.MeshLambertMaterial({color:0xf1eee8}),floorM=new THREE.MeshLambertMaterial({color:0xb58c62}),
+      ceilM=new THREE.MeshLambertMaterial({color:0xfbfaf7}),frameM=new THREE.MeshLambertMaterial({color:0x3b4048});
+const OPEN={y0:.15,y1:2.35}; // fönster/balkongdörr: höjd över golv
+function openingX(a){const W=a.w-.12,ow=Math.min(4.2,W-1.2),cx=Math.max(-W/2+.6+ow/2,Math.min(W/2-.6-ow/2,a.w*.12));return{cx,ow}}
+function buildRoom(a){ // enkel interiör (lokala koordinater i lägenhetens grupp)
+  const g=new THREE.Group(),W=a.w-.12,Hh=FH-.24,D=AD,sg=a.front?1:-1,t=.12,fl=-Hh/2;
+  const box=(w,h,d,x,y,z,m=wallM)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=b.receiveShadow=true;g.add(b);return b};
+  box(W,.06,D,0,fl+.03,0,floorM);box(W,.06,D,0,Hh/2-.03,0,ceilM);
+  box(t,Hh,D,-W/2+t/2,0,0);box(t,Hh,D,W/2-t/2,0,0);box(W,Hh,t,0,0,-sg*(D/2-t/2));
+  // fasadvägg med öppning
+  const {cx,ow}=openingX(a),zf=sg*(D/2-t/2),x0=cx-ow/2,x1=cx+ow/2;
+  box(x0+W/2,Hh,t,(-W/2+x0)/2,0,zf);box(W/2-x1,Hh,t,(x1+W/2)/2,0,zf);
+  box(ow,OPEN.y0,t,cx,fl+OPEN.y0/2,zf);box(ow,Hh-OPEN.y1,t,cx,fl+OPEN.y1+(Hh-OPEN.y1)/2,zf);
+  // fönsterkarmar och spröjs
+  const fz=sg*(D/2-.02);
+  for(const x of[x0+.03,x1-.03,cx-ow/6,cx+ow/6])box(.06,OPEN.y1-OPEN.y0,.08,x,fl+(OPEN.y0+OPEN.y1)/2,fz,frameM);
+  box(ow,.06,.08,cx,fl+OPEN.y1-.03,fz,frameM);box(ow,.06,.08,cx,fl+OPEN.y0+.03,fz,frameM);
+  // innervägg mot sovrum + en enkel soffa och matta för skala
+  box(t,Hh,D*.45,W/2-W*.42,0,-sg*D*.275);
+  const sofa=box(2.2,.45,.9,cx-ow*.05,fl+.28,-sg*(D/2-1.4),new THREE.MeshLambertMaterial({color:0x6b7a8f}));
+  box(2.2,.45,.22,cx-ow*.05,fl+.6,-sg*(D/2-1.0),sofa.material);
+  box(2.4,.02,1.7,cx-ow*.05,fl+.07,-sg*(D/2-2.6),new THREE.MeshLambertMaterial({color:0xd9cbb5}));
+  g.visible=false;a.mesh.parent.add(g);return g;
+}
+function viewPoint(a,kind){ // världsposition + startriktning
+  const g=a.mesh.parent,sg=a.front?1:-1,Hh=FH-.24,{cx}=openingX(a);
+  const local=kind==='balc'?new THREE.Vector3(a.w*.18,-FH/2+.24+1.6,sg*(AD/2+.45)):new THREE.Vector3(cx-.3,-Hh/2+1.55,sg*(AD/2-3.4));
+  house.updateMatrixWorld(true);return g.localToWorld(local);
+}
+function enterView(a,kind){
+  if(!fp.active){fp.from.copy(cam.position);cam.getWorldDirection(_look);fp.fromLook.copy(cam.position).add(_look.multiplyScalar(20));}
+  else{fp.from.copy(cam.position);fp.fromLook.copy(cam.position).add(worldDir(fp.yaw,fp.pitch));}
+  if(fp.a&&fp.a.room&&fp.a!==a)fp.a.room.visible=false;
+  fp.active=true;fp.a=a;fp.kind=kind;fp.t=0;
+  a.room=a.room||buildRoom(a);a.room.visible=true;
+  fp.pos.copy(viewPoint(a,kind));
+  fp.yaw=fp.tYaw=a.balcAz+(kind==='balc'?0:-8);fp.pitch=fp.tPitch=kind==='balc'?-14:-2;fp.fov=kind==='balc'?70:66;
+  roomLight.position.copy(a.mesh.parent.localToWorld(new THREE.Vector3(0,FH/2-.6,0)));
+  cam.near=.1;cam.updateProjectionMatrix();
+  sun.shadow.camera.left=sun.shadow.camera.bottom=-90;sun.shadow.camera.right=sun.shadow.camera.top=90;sun.shadow.camera.updateProjectionMatrix();
+  sun.target.position.copy(fp.pos).setY(0);
+  document.body.classList.add('fp');tip.style.display='none';setHover(null);
+  $('fpTitle').textContent=`Lägenhet ${a.nr} · plan ${a.floor}`;
+  $('fpBalc').setAttribute('aria-pressed',kind==='balc');$('fpLiv').setAttribute('aria-pressed',kind==='liv');
+  if(matchMedia('(max-width:900px)').matches)detail.classList.remove('open');
+  applySun();
+}
+function exitView(){
+  if(!fp.active)return;const a=fp.a;
+  fp.active=false;if(a.room)a.room.visible=false;roomLight.intensity=0;
+  cam.near=.5;cam.fov=38;cam.updateProjectionMatrix();
+  sun.shadow.camera.left=sun.shadow.camera.bottom=-260;sun.shadow.camera.right=sun.shadow.camera.top=260;sun.shadow.camera.updateProjectionMatrix();
+  sun.target.position.set(0,0,0);
+  document.body.classList.remove('fp');
+  orbit.theta=orbit.tTheta=thFromAz(a.balcAz);orbit.phi=orbit.tPhi=1.25;orbit.r=28;orbit.tR=75;
+  if(selected===a.nr&&!detail.classList.contains('open'))select(a.nr,{keepCam:true});
+  applySun();
+}
+$('fpBalc').onclick=()=>enterView(fp.a,'balc');$('fpLiv').onclick=()=>enterView(fp.a,'liv');$('fpExit').onclick=exitView;
+function fpCam(dt){
+  fp.yaw+=(fp.tYaw-fp.yaw)*.25;fp.pitch+=(fp.tPitch-fp.pitch)*.25;
+  _look.copy(fp.pos).add(worldDir(fp.yaw,fp.pitch));
+  if(fp.t<1){fp.t=Math.min(1,fp.t+dt/1.1);const e=fp.t*fp.t*(3-2*fp.t);
+    cam.position.lerpVectors(fp.from,fp.pos,e);_look.lerpVectors(fp.fromLook,_look,e);}
+  else cam.position.copy(fp.pos);
+  cam.up.set(0,1,0);cam.lookAt(_look);
+  if(Math.abs(cam.fov-fp.fov)>.05){cam.fov+=(fp.fov-cam.fov)*.2;cam.updateProjectionMatrix();}
 }
 
 /* ================= Interaktion ================= */
@@ -516,19 +613,20 @@ canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);
   if(pointers.size===1)down={x:e.clientX,y:e.clientY,moved:false};
   if(pointers.size===2){const[p,q]=[...pointers.values()];pinch=Math.hypot(p.x-q.x,p.y-q.y);}});
 canvas.addEventListener('pointermove',e=>{
-  const prev=pointers.get(e.pointerId);if(!prev){hover(e);return}
+  const prev=pointers.get(e.pointerId);if(!prev){if(!fp.active)hover(e);return}
   if(pointers.size===2){pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});const[p,q]=[...pointers.values()];const d=Math.hypot(p.x-q.x,p.y-q.y);
-    if(pinch)orbit.tR=Math.min(650,Math.max(25,orbit.tR*pinch/d));pinch=d;if(down)down.moved=true;return}
+    if(pinch){if(fp.active)fp.fov=Math.min(80,Math.max(25,fp.fov*pinch/d));else orbit.tR=Math.min(650,Math.max(25,orbit.tR*pinch/d));}pinch=d;if(down)down.moved=true;return}
   const dx=e.clientX-prev.x,dy=e.clientY-prev.y;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>5){down.moved=true;canvas.classList.add('drag');tip.style.display='none'}
-  if(down&&down.moved){orbit.tTheta-=dx*.008;orbit.tPhi=Math.min(1.5,Math.max(.12,orbit.tPhi-dy*.006))}
+  if(down&&down.moved){if(fp.active){const k=cam.fov/68*.22;fp.tYaw-=dx*k;fp.tPitch=Math.min(70,Math.max(-70,fp.tPitch+dy*k))}
+    else{orbit.tTheta-=dx*.008;orbit.tPhi=Math.min(1.5,Math.max(.12,orbit.tPhi-dy*.006))}}
 });
 function endPtr(e){pointers.delete(e.pointerId);canvas.classList.remove('drag');
-  if(e.type==='pointerup'&&down&&!down.moved&&pointers.size===0){const a=pick(e);if(a)select(a.nr,{fromScene:true});}
+  if(e.type==='pointerup'&&down&&!down.moved&&pointers.size===0&&!fp.active){const a=pick(e);if(a)select(a.nr,{fromScene:true});}
   if(pointers.size===0)down=null;pinch=0;}
 canvas.addEventListener('pointerup',endPtr);canvas.addEventListener('pointercancel',endPtr);
 canvas.addEventListener('pointerleave',()=>{setHover(null);tip.style.display='none'});
-canvas.addEventListener('wheel',e=>{e.preventDefault();orbit.tR=Math.min(650,Math.max(25,orbit.tR*(1+Math.sign(e.deltaY)*.1)))},{passive:false});
+canvas.addEventListener('wheel',e=>{e.preventDefault();if(fp.active){fp.fov=Math.min(80,Math.max(25,fp.fov*(1+Math.sign(e.deltaY)*.08)));return}orbit.tR=Math.min(650,Math.max(25,orbit.tR*(1+Math.sign(e.deltaY)*.1)))},{passive:false});
 
 const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 function pick(e){
@@ -585,6 +683,12 @@ function paint(){
     if(a.nr===selected)a.mat.emissive.setHex(0x3b6a9c);
     else if(a.nr===hovered)a.mat.emissive.setHex(0x333333);
     else a.mat.emissive.copy(tmpC.setHex(colored?COLORS[a.status]:0xffc977).multiplyScalar(nightF*(colored?.45:.15)));
+    if(fp.active){ // utsiktsläge: realistisk fasad, den egna lägenheten visas inifrån
+      a.mat.color.setHex(FACADE_COL);a.mat.opacity=1;a.mat.depthWrite=true;a.mesh.castShadow=true;
+      a.mat.emissive.setHex(0xffc977).multiplyScalar(nightF*.12);
+      a.parts.forEach(p=>p.visible=true);
+      const me=a===fp.a;a.mesh.visible=!me;a.parts.forEach(p=>{if(p.userData.ext&&me)p.visible=false});
+    }else a.mesh.visible=true;
   }
 }
 const dirsTxt=a=>a.dirs.map(dirName).join(' & ');
@@ -639,6 +743,7 @@ function select(nr,{fromScene,keepCam}={}){
         <div class="wide"><b>${bs.h?`ca ${bs.h.toFixed(1).replace('.',',')} h · ${hhmm(bs.from/60)}–${hhmm(bs.to/60)}`:'Ingen direkt sol'}</b><span>Sol på balkongen ${dl}, med skugga från grannhus (beräknat)</span></div>
         <div class="wide"><b id="sunNow"></b><span>Sol på balkongen vid vald tid i 3D-vyn</span></div>
       </div>
+      <div class="vp"><button class="btn" id="goBalc">🌇 Stå på balkongen</button><button class="btn" id="goLiv">🛋 Vardagsrummet</button></div>
       <div class="plan">${planSVG(a)}<p>Planskiss, ej skalenlig. Norrpil visar väderstreck.</p></div>
       <div class="actions">
         <button class="btn primary" id="favBtn" aria-pressed="${fav}">${fav?'♥ Sparad':'♡ Spara som favorit'}</button>
@@ -648,6 +753,7 @@ function select(nr,{fromScene,keepCam}={}){
     </div>`;
   detail.classList.add('open');updSunNow();
   detail.querySelector('.close').onclick=closeDetail;
+  $('goBalc').onclick=()=>enterView(a,'balc');$('goLiv').onclick=()=>enterView(a,'liv');
   $('favBtn').onclick=()=>{favs.has(nr)?favs.delete(nr):favs.add(nr);saveFavs();apply();select(nr,{fromScene:true})};
   const vis=apts.filter(x=>x.match||x.nr===nr).sort((x,y)=>x.nr-y.nr),i=vis.findIndex(x=>x.nr===nr);
   $('prevBtn').disabled=i<=0;$('nextBtn').disabled=i>=vis.length-1;
@@ -656,7 +762,7 @@ function select(nr,{fromScene,keepCam}={}){
 }
 function closeDetail(){detail.classList.remove('open');selected=null;
   document.querySelectorAll('#list li>button.sel').forEach(b=>b.classList.remove('sel'));paint();}
-addEventListener('keydown',e=>{if(e.key==='Escape'&&selected)closeDetail()});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(fp.active)exitView();else if(selected)closeDetail()});
 
 function planSVG(a){
   const S=26,W=a.w*S*.95,D=AD*S*1.25,pad=14,bh=30,beds=a.rok-1;
@@ -690,7 +796,7 @@ let last=performance.now();
 function loop(t){
   const dt=Math.min(.1,(t-last)/1000);last=t;
   if(playing){minutes=(minutes+dt*90)%1440;$('time').value=Math.round(minutes);applySun();}
-  updCam();renderer.render(scene,cam);updLabels();requestAnimationFrame(loop);
+  updCam(dt);renderer.render(scene,cam);updLabels();requestAnimationFrame(loop);
 }
 resize();updStats();apply();applySun();requestAnimationFrame(loop);
 </script>
