@@ -328,7 +328,7 @@ scene.background=new THREE.Color();scene.fog=new THREE.Fog(0xffffff,380,1150);
 const cam=new THREE.PerspectiveCamera(38,1,.5,4000);
 const hemi=new THREE.HemisphereLight(0xffffff,0x7d8c7a,.7);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffffff,.8);sun.castShadow=true;
-const SM=renderer.capabilities.maxTextureSize>=4096&&innerWidth>900?4096:2048;
+const SM=renderer.capabilities.maxTextureSize>=8192?4096:2048;  // skuggkartans upplösning efter grafikkortets kapacitet
 sun.shadow.mapSize.set(SM,SM);Object.assign(sun.shadow.camera,{left:-260,right:260,top:260,bottom:-260,near:10,far:1100});
 sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;scene.add(sun,sun.target);
 
@@ -543,20 +543,24 @@ const wallM=new THREE.MeshLambertMaterial({color:0xf1eee8}),floorM=new THREE.Mes
 const OPEN={y0:.15,y1:2.35}; // fönster/balkongdörr: höjd över golv
 function openingX(a){const W=a.w-.12,ow=Math.min(4.2,W-1.2),cx=Math.max(-W/2+.6+ow/2,Math.min(W/2-.6-ow/2,a.w*.12));return{cx,ow}}
 function buildRoom(a){ // enkel interiör (lokala koordinater i lägenhetens grupp)
-  const g=new THREE.Group(),W=a.w-.12,Hh=FH-.24,D=AD,sg=a.front?1:-1,t=.12,fl=-Hh/2;
+  // Väggar, golv och tak är tjocka och överlappar varandra så att solljus inte kan läcka in i fogarna i skuggberäkningen.
+  const g=new THREE.Group(),W=a.w-.12,Hh=FH-.24,D=AD,sg=a.front?1:-1,t=.3,fl=-Hh/2,ov=.35;
   const box=(w,h,d,x,y,z,m=wallM)=>{const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);b.position.set(x,y,z);b.castShadow=b.receiveShadow=true;g.add(b);return b};
-  box(W,.06,D,0,fl+.03,0,floorM);box(W,.06,D,0,Hh/2-.03,0,ceilM);
-  box(t,Hh,D,-W/2+t/2,0,0);box(t,Hh,D,W/2-t/2,0,0);box(W,Hh,t,0,0,-sg*(D/2-t/2));
+  // golv- och takbjälklag sticker ut under/över sido- och bakväggarna (inte genom fasaden)
+  box(W+.6,.3,D+.3,0,fl-.15,-sg*.15,floorM);box(W+.6,.3,D+.3,0,Hh/2+.15,-sg*.15,ceilM);
+  const wh=Hh+2*ov;                                                      // väggar går ner i golvet och upp i taket
+  box(t,wh,D,-W/2+t/2,0,0);box(t,wh,D,W/2-t/2,0,0);box(W,wh,t,0,0,-sg*(D/2-t/2));
   // fasadvägg med öppning
   const {cx,ow}=openingX(a),zf=sg*(D/2-t/2),x0=cx-ow/2,x1=cx+ow/2;
-  box(x0+W/2,Hh,t,(-W/2+x0)/2,0,zf);box(W/2-x1,Hh,t,(x1+W/2)/2,0,zf);
-  box(ow,OPEN.y0,t,cx,fl+OPEN.y0/2,zf);box(ow,Hh-OPEN.y1,t,cx,fl+OPEN.y1+(Hh-OPEN.y1)/2,zf);
+  box(x0+W/2,wh,t,(-W/2+x0)/2,0,zf);box(W/2-x1,wh,t,(x1+W/2)/2,0,zf);
+  const sb=OPEN.y0+ov,tb=Hh-OPEN.y1+ov;
+  box(ow,sb,t,cx,fl-ov+sb/2,zf);box(ow,tb,t,cx,fl+OPEN.y1+tb/2,zf);
   // fönsterkarmar och spröjs
   const fz=sg*(D/2-.02);
   for(const x of[x0+.03,x1-.03,cx-ow/6,cx+ow/6])box(.06,OPEN.y1-OPEN.y0,.08,x,fl+(OPEN.y0+OPEN.y1)/2,fz,frameM);
   box(ow,.06,.08,cx,fl+OPEN.y1-.03,fz,frameM);box(ow,.06,.08,cx,fl+OPEN.y0+.03,fz,frameM);
   // innervägg mot sovrum + en enkel soffa och matta för skala
-  box(t,Hh,D*.45,W/2-W*.42,0,-sg*D*.275);
+  box(.2,wh,D*.45,W/2-W*.42,0,-sg*D*.275);
   const sofa=box(2.2,.45,.9,cx-ow*.05,fl+.28,-sg*(D/2-1.4),new THREE.MeshLambertMaterial({color:0x6b7a8f}));
   box(2.2,.45,.22,cx-ow*.05,fl+.6,-sg*(D/2-1.0),sofa.material);
   box(2.4,.02,1.7,cx-ow*.05,fl+.07,-sg*(D/2-2.6),new THREE.MeshLambertMaterial({color:0xd9cbb5}));
@@ -577,8 +581,10 @@ function enterView(a,kind){
   fp.yaw=fp.tYaw=a.balcAz+(kind==='balc'?0:-8);fp.pitch=fp.tPitch=kind==='balc'?-14:-2;fp.fov=kind==='balc'?70:66;
   roomLight.position.copy(a.mesh.parent.localToWorld(new THREE.Vector3(0,FH/2-.6,0)));
   cam.near=.1;cam.updateProjectionMatrix();
-  sun.shadow.camera.left=sun.shadow.camera.bottom=-90;sun.shadow.camera.right=sun.shadow.camera.top=90;sun.shadow.camera.updateProjectionMatrix();
+  // tätare skuggkarta runt bostaden och kort djupintervall: ger skarpa skuggor inomhus utan ljusläckage i hörnen
+  Object.assign(sun.shadow.camera,{left:-70,right:70,top:70,bottom:-70,near:60,far:650});sun.shadow.camera.updateProjectionMatrix();
   sun.target.position.copy(fp.pos).setY(0);
+  sun.shadow.bias=-.00002;sun.shadow.normalBias=.02;
   document.body.classList.add('fp');tip.style.display='none';setHover(null);
   $('fpTitle').textContent=`Lägenhet ${a.nr} · plan ${a.floor}`;
   $('fpBalc').setAttribute('aria-pressed',kind==='balc');$('fpLiv').setAttribute('aria-pressed',kind==='liv');
@@ -589,8 +595,9 @@ function exitView(){
   if(!fp.active)return;const a=fp.a;
   fp.active=false;if(a.room)a.room.visible=false;roomLight.intensity=0;
   cam.near=.5;cam.fov=38;cam.updateProjectionMatrix();
-  sun.shadow.camera.left=sun.shadow.camera.bottom=-260;sun.shadow.camera.right=sun.shadow.camera.top=260;sun.shadow.camera.updateProjectionMatrix();
+  Object.assign(sun.shadow.camera,{left:-260,right:260,top:260,bottom:-260,near:10,far:1100});sun.shadow.camera.updateProjectionMatrix();
   sun.target.position.set(0,0,0);
+  sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;
   document.body.classList.remove('fp');
   orbit.theta=orbit.tTheta=thFromAz(a.balcAz);orbit.phi=orbit.tPhi=1.25;orbit.r=28;orbit.tR=75;
   if(selected===a.nr&&!detail.classList.contains('open'))select(a.nr,{keepCam:true});
